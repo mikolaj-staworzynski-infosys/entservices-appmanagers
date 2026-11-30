@@ -25,7 +25,6 @@
 #include <deque>
 #include <fstream>
 #include <mutex>
-#include <boost/filesystem.hpp>
 #include <boost/format.hpp>
 #include <rdkwindowmanager/include/compositorcontroller.h>
 #include <rdkwindowmanager/include/application.h>
@@ -208,8 +207,8 @@ Core::hresult RDKWindowManagerImplementation::Initialize(PluginHost::IShell* ser
     {
         mService->AddRef();
 
-        boost::system::error_code markerError;
-        mEnableVirtualDisplay = boost::filesystem::is_regular_file("/tmp/enableVirtualDisplay", markerError);
+        std::ifstream enableVirtualDisplayFile("/tmp/enableVirtualDisplay");
+        mEnableVirtualDisplay = enableVirtualDisplayFile.good();
         LOGINFO("RDKWindowManager Virtual display enabled for clients: %s", mEnableVirtualDisplay ? "true" : "false");
 
         char* waylandDisplay = getenv("WAYLAND_DISPLAY");

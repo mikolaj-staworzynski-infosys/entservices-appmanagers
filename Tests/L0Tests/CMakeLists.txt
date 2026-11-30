@@ -457,9 +457,6 @@ endif()
 # RDKWindowManager target compile options / definitions / includes
 # ---------------------------------------------------------------------------
 if(PLUGIN_RDK_WINDOW_MANAGER)
-    find_package(Boost REQUIRED COMPONENTS filesystem)
-    target_link_libraries(rdkwindowmanager_l0test PRIVATE Boost::filesystem)
-
     target_compile_definitions(rdkwindowmanager_l0test PRIVATE
         MODULE_NAME=RDKWindowManager_L0Test
         PLUGIN_RDK_WINDOW_MANAGER_IMPLEMENTATION_NAME="RDKWindowManagerImplementation"

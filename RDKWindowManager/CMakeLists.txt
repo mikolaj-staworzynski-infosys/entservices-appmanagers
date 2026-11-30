@@ -36,7 +36,6 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 find_package(${NAMESPACE}Plugins REQUIRED)
 find_package(${NAMESPACE}Definitions REQUIRED)
 find_package(CompileSettingsDebug CONFIG REQUIRED)
-find_package(Boost REQUIRED COMPONENTS filesystem)
 
 add_library(${MODULE_NAME} SHARED
         RDKWindowManager.cpp
@@ -87,8 +86,6 @@ else()
         target_link_libraries(${PLUGIN_IMPLEMENTATION} PRIVATE
         CompileSettingsDebug::CompileSettingsDebug ${NAMESPACE}Plugins::${NAMESPACE}Plugins AppManagersHelpers ${PLUGIN_RDK_WINDOW_MANAGER_EXTRA_LIBRARIES})
 endif()
-
-target_link_libraries(${PLUGIN_IMPLEMENTATION} PRIVATE Boost::filesystem)
 
 install(TARGETS ${PLUGIN_IMPLEMENTATION}
     DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/${STORAGE_DIRECTORY}/plugins)

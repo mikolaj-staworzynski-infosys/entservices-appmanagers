@@ -208,8 +208,8 @@ Core::hresult RDKWindowManagerImplementation::Initialize(PluginHost::IShell* ser
     {
         mService->AddRef();
 
-        std::ifstream enableVirtualDisplayFile("/tmp/enableVirtualDisplay");
-        mEnableVirtualDisplay = enableVirtualDisplayFile.good();
+        boost::system::error_code markerError;
+        mEnableVirtualDisplay = boost::filesystem::is_regular_file("/tmp/enableVirtualDisplay", markerError);
         LOGINFO("RDKWindowManager Virtual display enabled for clients: %s", mEnableVirtualDisplay ? "true" : "false");
 
         char* waylandDisplay = getenv("WAYLAND_DISPLAY");

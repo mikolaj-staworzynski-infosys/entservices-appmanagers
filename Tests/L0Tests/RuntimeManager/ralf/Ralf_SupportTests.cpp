@@ -41,6 +41,7 @@
 #include <unistd.h>
 #include <cstdlib>
 #include <vector>
+#include <json/json.h>
 
 #include "ralf/RalfSupport.h"
 #include "common/L0Expect.hpp"

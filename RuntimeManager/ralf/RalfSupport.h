@@ -21,9 +21,13 @@
 
 #include <string>
 #include <vector>
-#include <json/json.h>
 
 #include "RalfConstants.h"
+
+namespace Json
+{
+    class Value;
+}
 
 namespace ralf
 {

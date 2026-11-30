@@ -1170,21 +1170,17 @@ TEST_F(RalfOCIConfigGeneratorTest, GenerateRalfOCIConfig_FailsWhenBaseSpecFileMi
     Wraps::setImpl(nullptr);
 }
 
-/* Test Case: GenerateRalfOCIConfig_FailsWhenGraphicsConfigFileMissing
- * Exercises the second if-guard in generateRalfOCIConfig:
- *   if (!JsonFromFile(RALF_GRAPHICS_LAYER_CONFIG, graphicsConfigNode)) return false;
- *
- * open() is mocked to return ENOENT for RALF_GRAPHICS_LAYER_CONFIG only; all
- * other paths (including the base spec) are forwarded to the real syscall so
- * the first guard passes on CI where the base spec file is present.
+/* Test Case: GenerateRalfOCIConfig_UsesProvidedGraphicsConfigWhenFileMissing
+ * The caller supplies the parsed graphics config, so generation must not depend
+ * on reopening the legacy graphics-config file.
  */
-TEST_F(RalfOCIConfigGeneratorTest, GenerateRalfOCIConfig_FailsWhenGraphicsConfigFileMissing)
+TEST_F(RalfOCIConfigGeneratorTest, GenerateRalfOCIConfig_UsesProvidedGraphicsConfigWhenFileMissing)
 {
-    TEST_LOG("Testing generateRalfOCIConfig when graphics config file is missing (second if-guard)");
+    TEST_LOG("Testing generateRalfOCIConfig with caller-provided graphics config");
     NiceMock<WrapsImplMock> mockWraps;
     Wraps::setImpl(&mockWraps);
 
-    // Forward every open() call to the real syscall, except for the graphics config path.
+    // Fail any legacy graphics-config file access; the supplied node should be used instead.
     ON_CALL(mockWraps, open(_, _, _))
         .WillByDefault(Invoke([](const char* path, int flags, mode_t mode) -> int {
             if (std::string(path) == ralf::RALF_GRAPHICS_LAYER_CONFIG) {
@@ -1196,7 +1192,9 @@ TEST_F(RalfOCIConfigGeneratorTest, GenerateRalfOCIConfig_FailsWhenGraphicsConfig
 
     std::vector<ralf::RalfPkgInfoPair> pkgs;
     ralf::RalfOCIConfigGenerator gen(mConfigOutputFile, pkgs);
-    EXPECT_FALSE(gen.generateRalfOCIConfig(makeConfig(), makeRuntimeConfiguration()));
+    Json::Value graphicsConfig(Json::objectValue);
+    graphicsConfig["vendorGpuSupport"]["devNodes"] = Json::Value(Json::arrayValue);
+    EXPECT_TRUE(gen.generateRalfOCIConfig(makeConfig(), makeRuntimeConfiguration(), graphicsConfig));
 
     Wraps::setImpl(nullptr);
 }

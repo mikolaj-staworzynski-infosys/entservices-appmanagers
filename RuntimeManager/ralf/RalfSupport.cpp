@@ -24,6 +24,7 @@
 #include "RalfSupport.h"
 #include "OCISpecConstants.h"
 
+#include <json/json.h>
 #include <iostream>
 
 #include <arpa/inet.h>  // Required for inet_pton

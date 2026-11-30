@@ -74,7 +74,7 @@ namespace ralf
      * @param ociRootfsPath [out parameter] The path to the mounted OCI root filesystem
      * @return true on success, false on failure
      */
-    bool generateOCIRootfs(const std::string appInstanceId, const std::string &pkgmountPaths, std::string &ociRootfsPath);
+    bool generateOCIRootfs(const std::string &appInstanceId, const std::string &pkgmountPaths, std::string &ociRootfsPath);
     /**
      * Given a device node path, this function will return the major and minor numbers.
      * @param devNodePath : Input device node path.

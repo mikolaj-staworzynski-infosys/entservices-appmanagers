@@ -351,6 +351,91 @@ namespace
             requirements.push_back({ralf::RALF_ETC_RESOLV_CONF, true});
         }
     }
+
+    bool removeDirectoryContents(const int directoryFd, const std::string& path)
+    {
+        const int scanFd = ::openat(directoryFd, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (scanFd < 0)
+        {
+            LOGERR("Failed to open directory for scanning: %s, error: %s", path.c_str(), strerror(errno));
+            return false;
+        }
+
+        DIR* directory = ::fdopendir(scanFd);
+        if (nullptr == directory)
+        {
+            const int error = errno;
+            if (0 != ::close(scanFd))
+            {
+                LOGERR("Failed to close directory scan descriptor for %s: %s", path.c_str(), strerror(errno));
+            }
+            LOGERR("Failed to read directory: %s, error: %s", path.c_str(), strerror(error));
+            return false;
+        }
+
+        bool status = true;
+        for (;;)
+        {
+            errno = 0;
+            struct dirent* entry = ::readdir(directory);
+            if (nullptr == entry)
+            {
+                if (0 != errno)
+                {
+                    LOGERR("Failed to read directory: %s, error: %s", path.c_str(), strerror(errno));
+                    status = false;
+                }
+                break;
+            }
+            if (0 == strcmp(entry->d_name, ".") || 0 == strcmp(entry->d_name, ".."))
+            {
+                continue;
+            }
+
+            const std::string entryPath = path + "/" + entry->d_name;
+            const int childFd = ::openat(directoryFd, entry->d_name,
+                                         O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            if (childFd >= 0)
+            {
+                bool childStatus = removeDirectoryContents(childFd, entryPath);
+                if (0 != ::close(childFd))
+                {
+                    LOGERR("Failed to close directory: %s, error: %s", entryPath.c_str(), strerror(errno));
+                    childStatus = false;
+                }
+                if (!childStatus)
+                {
+                    status = false;
+                    continue;
+                }
+                if (0 != ::unlinkat(directoryFd, entry->d_name, AT_REMOVEDIR) && ENOENT != errno)
+                {
+                    LOGERR("Failed to remove directory: %s, error: %s", entryPath.c_str(), strerror(errno));
+                    status = false;
+                }
+            }
+            else if (ENOTDIR == errno || ELOOP == errno)
+            {
+                if (0 != ::unlinkat(directoryFd, entry->d_name, 0) && ENOENT != errno)
+                {
+                    LOGERR("Failed to remove file: %s, error: %s", entryPath.c_str(), strerror(errno));
+                    status = false;
+                }
+            }
+            else if (ENOENT != errno)
+            {
+                LOGERR("Failed to open directory entry: %s, error: %s", entryPath.c_str(), strerror(errno));
+                status = false;
+            }
+        }
+
+        if (0 != ::closedir(directory))
+        {
+            LOGERR("Failed to close directory: %s, error: %s", path.c_str(), strerror(errno));
+            status = false;
+        }
+        return status;
+    }
 }
 
 namespace ralf
@@ -552,8 +637,8 @@ namespace ralf
         }
 
         appPath = packages.back().second;
-        runtimePath = runtimeMountPath;
-        command = executable;
+        runtimePath = std::move(runtimeMountPath);
+        command = std::move(executable);
         commandArgs = std::move(parsedCommandArgs);
         applicationSecret = std::move(parsedApplicationSecret);
         credentialsCertificate = std::move(parsedCredentialsCertificate);
@@ -652,7 +737,7 @@ namespace ralf
         return status;
     }
 
-    bool generateOCIRootfs(const std::string appInstanceId, const std::string &pkgmountPaths, std::string &ociRootfsPath)
+    bool generateOCIRootfs(const std::string &appInstanceId, const std::string &pkgmountPaths, std::string &ociRootfsPath)
     {
         // Let us create a directory for app as RALF_APP_ROOTFS_DIR/appInstanceId
         std::string baseDir = RALF_APP_ROOTFS_DIR + appInstanceId;
@@ -686,7 +771,7 @@ namespace ralf
             LOGERR("Error mounting overlayfs: %s\n", strerror(errno));
             return false;
         }
-        ociRootfsPath = baseDir;
+        ociRootfsPath = std::move(baseDir);
         return true;
     }
 
@@ -810,60 +895,66 @@ namespace ralf
     }
     bool removeDirectoryRecursively(const std::string &path)
     {
-        DIR *dir = opendir(path.c_str());
-        if (nullptr == dir)
+        if (path.empty() || std::string::npos != path.find('\0'))
         {
-            LOGERR("Failed to open directory: %s, error: %s", path.c_str(), strerror(errno));
+            LOGERR("Invalid directory path for recursive removal");
             return false;
         }
 
-        struct dirent *entry;
-        bool status = true;
-
-        while (nullptr != (entry = readdir(dir)))
+        std::string targetPath = path;
+        while (targetPath.size() > 1 && '/' == targetPath.back())
         {
-            // Skip "." and ".."
-            if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
-                continue;
-
-            std::string entryPath = path + "/" + entry->d_name;
-
-            struct stat entryStat;
-            if (lstat(entryPath.c_str(), &entryStat) != 0)
-            {
-                LOGERR("Failed to stat entry: %s, error: %s", entryPath.c_str(), strerror(errno));
-                status = false;
-                continue;
-            }
-
-            if (S_ISDIR(entryStat.st_mode))
-            {
-                // Recursively remove subdirectory
-                if (!removeDirectoryRecursively(entryPath))
-                {
-                    status = false;
-                }
-            }
-            else
-            {
-                // Remove file or symlink (lstat ensures symlinks to dirs are not recursed into)
-                if (::remove(entryPath.c_str()) != 0)
-                {
-                    LOGERR("Failed to remove file: %s, error: %s", entryPath.c_str(), strerror(errno));
-                    status = false;
-                }
-            }
+            targetPath.pop_back();
         }
 
-        closedir(dir);
+        const size_t lastSlash = targetPath.find_last_of('/');
+        const std::string parentPath = (std::string::npos == lastSlash)
+                                           ? "."
+                                           : (0 == lastSlash ? "/" : targetPath.substr(0, lastSlash));
+        const std::string directoryName = (std::string::npos == lastSlash)
+                                              ? targetPath
+                                              : targetPath.substr(lastSlash + 1);
+        if (directoryName.empty() || "." == directoryName || ".." == directoryName)
+        {
+            LOGERR("Invalid directory path for recursive removal: %s", path.c_str());
+            return false;
+        }
 
-        // Finally, remove the now-empty directory
-        if (rmdir(path.c_str()) != 0)
+        const int parentFd = ::open(parentPath.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (parentFd < 0)
+        {
+            LOGERR("Failed to open parent directory for %s: %s", path.c_str(), strerror(errno));
+            return false;
+        }
+
+        const int directoryFd = ::openat(parentFd, directoryName.c_str(),
+                                          O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (directoryFd < 0)
+        {
+            LOGERR("Failed to open directory: %s, error: %s", path.c_str(), strerror(errno));
+            if (0 != ::close(parentFd))
+            {
+                LOGERR("Failed to close parent directory for %s: %s", path.c_str(), strerror(errno));
+            }
+            return false;
+        }
+
+        bool status = removeDirectoryContents(directoryFd, path);
+        if (0 != ::close(directoryFd))
+        {
+            LOGERR("Failed to close directory: %s, error: %s", path.c_str(), strerror(errno));
+            status = false;
+        }
+        if (status && 0 != ::unlinkat(parentFd, directoryName.c_str(), AT_REMOVEDIR))
         {
             LOGERR("Failed to remove directory: %s, error: %s", path.c_str(), strerror(errno));
             status = false;
         }
-
+        if (0 != ::close(parentFd))
+        {
+            LOGERR("Failed to close parent directory for %s: %s", path.c_str(), strerror(errno));
+            status = false;
+        }
         return status;
     }
 

@@ -329,8 +329,16 @@ namespace ralf
         {
             LOGERR("Failed to set OCI config file mode for %s: %s",
                    mConfigFilePath.c_str(), strerror(errno));
-            ::close(fd);
-            ::unlink(mConfigFilePath.c_str());
+            if (0 != ::close(fd))
+            {
+                LOGERR("Failed to close OCI config output file %s: %s",
+                       mConfigFilePath.c_str(), strerror(errno));
+            }
+            if (0 != ::unlink(mConfigFilePath.c_str()) && ENOENT != errno)
+            {
+                LOGERR("Failed to remove incomplete OCI config output file %s: %s",
+                       mConfigFilePath.c_str(), strerror(errno));
+            }
             return false;
         }
 
@@ -345,8 +353,16 @@ namespace ralf
             {
                 LOGERR("Failed to write OCI config output file %s: %s",
                        mConfigFilePath.c_str(), strerror(errno));
-                ::close(fd);
-                ::unlink(mConfigFilePath.c_str());
+                if (0 != ::close(fd))
+                {
+                    LOGERR("Failed to close OCI config output file %s: %s",
+                           mConfigFilePath.c_str(), strerror(errno));
+                }
+                if (0 != ::unlink(mConfigFilePath.c_str()) && ENOENT != errno)
+                {
+                    LOGERR("Failed to remove incomplete OCI config output file %s: %s",
+                           mConfigFilePath.c_str(), strerror(errno));
+                }
                 return false;
             }
             written += static_cast<size_t>(count);
@@ -355,7 +371,11 @@ namespace ralf
         {
             LOGERR("Failed to close OCI config output file %s: %s",
                    mConfigFilePath.c_str(), strerror(errno));
-            ::unlink(mConfigFilePath.c_str());
+            if (0 != ::unlink(mConfigFilePath.c_str()) && ENOENT != errno)
+            {
+                LOGERR("Failed to remove incomplete OCI config output file %s: %s",
+                       mConfigFilePath.c_str(), strerror(errno));
+            }
             return false;
         }
 #ifdef RDK_APPMANAGERS_DEBUG
@@ -425,7 +445,11 @@ namespace ralf
             if (!writeSucceeded || !closeSucceeded)
             {
                 LOGWARN("Failed to write generated RALF OCI spec to %s", debugSpecPath.c_str());
-                ::unlink(debugSpecPath.c_str());
+                if (0 != ::unlink(debugSpecPath.c_str()) && ENOENT != errno)
+                {
+                    LOGWARN("Failed to remove incomplete generated RALF OCI spec %s: %s",
+                            debugSpecPath.c_str(), strerror(errno));
+                }
             }
             else
             {

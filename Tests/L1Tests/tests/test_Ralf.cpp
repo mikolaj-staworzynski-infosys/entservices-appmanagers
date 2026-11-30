@@ -804,6 +804,28 @@ TEST_F(RalfRemoveDirectoryTest, RemoveDirectoryRecursively_EmptyDirectory)
     EXPECT_FALSE(ralf::checkIfPathExists(dir));
 }
 
+TEST_F(RalfRemoveDirectoryTest, RemoveDirectoryRecursively_DoesNotFollowDirectorySymlink)
+{
+    char tempTemplate[] = "/tmp/ralf_rm_symlink_testXXXXXX";
+    char* tempDirectory = ::mkdtemp(tempTemplate);
+    ASSERT_NE(nullptr, tempDirectory);
+
+    const std::string base(tempDirectory);
+    const std::string root = base + "/root";
+    const std::string outside = base + "/outside";
+    const std::string outsideFile = outside + "/keep.txt";
+    const std::string directoryLink = root + "/outside-link";
+
+    ASSERT_TRUE(ralf::create_directories(root));
+    ASSERT_TRUE(ralf::create_directories(outside));
+    ASSERT_TRUE(writeTextFile(outsideFile, "preserve"));
+    ASSERT_EQ(0, ::symlink(outside.c_str(), directoryLink.c_str()));
+
+    EXPECT_TRUE(ralf::removeDirectoryRecursively(root));
+    EXPECT_TRUE(ralf::checkIfPathExists(outsideFile));
+    EXPECT_TRUE(ralf::removeDirectoryRecursively(base));
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Test suite for ralf::getDevNodeMajorMinor
 // ─────────────────────────────────────────────────────────────────────────────

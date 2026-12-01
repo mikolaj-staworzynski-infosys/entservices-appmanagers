@@ -912,7 +912,7 @@ namespace ralf
                                            ? "."
                                            : (0 == lastSlash ? "/" : targetPath.substr(0, lastSlash));
         const std::string directoryName = (std::string::npos == lastSlash)
-                                              ? targetPath
+                                              ? std::move(targetPath)
                                               : targetPath.substr(lastSlash + 1);
         if (directoryName.empty() || "." == directoryName || ".." == directoryName)
         {

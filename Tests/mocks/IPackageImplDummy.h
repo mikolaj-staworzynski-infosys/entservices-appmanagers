@@ -22,6 +22,7 @@
 
 // @stubgen:skip
 
+#include <cstdlib>
 #include <string>
 #include <memory>
 #include <map>
@@ -184,11 +185,17 @@ namespace packagemanager
         }
         virtual Result Uninstall(const std::string &packageId) { return SUCCESS; }
 
+        // Test hook: when PACKAGEMANAGER_TEST_RALF_PKG_PATH is set, Lock() reports it as ralfPkgPath,
+        // as RALF libpackage does. An environment variable works across the test and plugin libraries.
         virtual Result Lock(const std::string &packageId, const std::string &version, std::string &unpackedPath, ConfigMetaData &configMetadata, NameValues &additionalLocks) {
             configMetadata = {};
             unpackedPath = "/tmp/package-locks/" + packageId + "/" + version;
             configMetadata.appPath = unpackedPath;
             configMetadata.runtimePath = "/tmp/runtime-locks/" + version;
+            const char* ralfPkgPath = std::getenv("PACKAGEMANAGER_TEST_RALF_PKG_PATH");
+            if (ralfPkgPath != nullptr) {
+                configMetadata.ralfPkgPath = ralfPkgPath;
+            }
             return SUCCESS;
         }
         virtual Result Unlock(const std::string &packageId, const std::string &version) {
